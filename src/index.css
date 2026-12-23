@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/onest";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Onest Variable', sans-serif;
+    --color-sidebar: var(--sidebar);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    color-scheme: dark;
+    --background: #121214;
+    --foreground: #f3f3f5;
+    --card: #1e1e1e;
+    --card-foreground: #f3f3f5;
+    --popover: #232325;
+    --popover-foreground: #f3f3f5;
+    --primary: #f3f3f5;
+    --primary-foreground: #161618;
+    --secondary: #2c2c2f;
+    --secondary-foreground: #f3f3f5;
+    --muted: #29292c;
+    --muted-foreground: #a9a9b2;
+    --accent: #2c2c2f;
+    --accent-foreground: #f3f3f5;
+    --destructive: #ff7b78;
+    --border: rgb(255 255 255 / 12%);
+    --input: rgb(255 255 255 / 18%);
+    --ring: #7fb2ff;
+    --sidebar: #18181a;
+    --radius: 0.75rem;
+}
+
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+@theme {
+  --color-ok: #6fcf73;
+  --color-warn: #ffb74d;
+  --color-bad: #ff7b78;
+  --color-info: #7fb2ff;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The gradient has one meaning in this product: AI made this. */
+@utility ai-fill {
+  background: linear-gradient(100deg, #6e5cff, #2b7fe0);
+  color: #fff !important;
+}
+@utility ai-surface {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#1d1d27, #1b2129) padding-box,
+    linear-gradient(120deg, #6e5cff, #00d4ff) border-box;
+}
+
+@layer base {
+  ::selection { background: #6e5cff; color: #fff; }
+  html { accent-color: #7fb2ff; caret-color: #7fb2ff; scrollbar-color: #48484f transparent; }
+  h1, h2, h3 { text-wrap: balance; }
+  table, .num { font-variant-numeric: tabular-nums; }
+  a, button, select { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+}
+@media (pointer: coarse) {
+  [data-slot='button'], [data-slot='input'], [data-slot='native-select'], [data-slot='tabs-trigger'] { min-height: 40px; }
+  [data-slot='tabs-list'] { height: auto !important; }
+  input, select, textarea { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; }
+}
