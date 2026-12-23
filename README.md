@@ -26,7 +26,7 @@ The modules share one database. For example, marking an invoice as paid records 
 3. The server validates every proposal and stores it as pending.
 4. The user confirms or dismisses it. Only a confirmed action runs, once, inside a database transaction.
 
-The agents share one model. Each has its own role and its own set of actions. AI estimates are listed separately from recorded data. The AI cannot browse the web, so market and competitor notes are estimates to verify.
+The agents share one model. If Gemini is overloaded, the server tries the next model in its list. Each has its own role and its own set of actions. AI estimates are listed separately from recorded data. The AI cannot browse the web, so market and competitor notes are estimates to verify.
 
 ## Stack
 

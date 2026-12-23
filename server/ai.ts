@@ -1,4 +1,4 @@
-import { FunctionCallingConfigMode, GoogleGenAI, type FunctionDeclaration } from '@google/genai'
+import { FunctionCallingConfigMode, GoogleGenAI, ThinkingLevel, type FunctionDeclaration } from '@google/genai'
 import { z } from 'zod'
 import { createInvoice, insert } from './records.js'
 import { HttpError, today } from './http.js'
@@ -114,26 +114,39 @@ const gemini: Generate = async ({ system, prompt, tools, schema }) => {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new HttpError(503, 'AI is not connected. Add GEMINI_API_KEY to the server settings.')
   const client = new GoogleGenAI({ apiKey })
-  try {
-    const r = await client.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash', contents: prompt,
-      config: {
-        systemInstruction: system, abortSignal: AbortSignal.timeout(50_000),
-        ...(tools ? { tools: [{ functionDeclarations: tools }], toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.ANY } } } : {}),
-        ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema } : {}),
-      },
-    })
-    const parts = r.candidates?.[0]?.content?.parts ?? []
-    return {
-      text: parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(''),
-      calls: parts.flatMap((p) => (p.functionCall?.name ? [{ name: p.functionCall.name, args: p.functionCall.args ?? {} }] : [])),
+  const models = (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash').split(',').map((m) => m.trim()).filter(Boolean)
+  // All attempts together must end before the 60 second limit of the server function.
+  const deadline = Date.now() + 52_000
+  let limited = false
+  for (const [i, model] of models.entries()) {
+    const left = deadline - Date.now()
+    if (left < 3_000) break
+    try {
+      const r = await client.models.generateContent({
+        model, contents: prompt,
+        config: {
+          systemInstruction: system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          abortSignal: AbortSignal.timeout(i === models.length - 1 ? left : Math.min(left, 22_000)), httpOptions: { retryOptions: { attempts: 1 } },
+          ...(tools ? { tools: [{ functionDeclarations: tools }], toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.ANY } } } : {}),
+          ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema } : {}),
+        },
+      })
+      const parts = r.candidates?.[0]?.content?.parts ?? []
+      const out = {
+        text: parts.filter((p) => p.text && !p.thought).map((p) => p.text).join(''),
+        calls: parts.flatMap((p) => (p.functionCall?.name ? [{ name: p.functionCall.name, args: p.functionCall.args ?? {} }] : [])),
+      }
+      if (out.text || out.calls.length) return out
+      console.error(`${model} gave an empty answer:`, r.candidates?.[0]?.finishReason)
+    } catch (e: any) {
+      console.error(`${model} failed:`, e?.status ?? e?.name, String(e?.message).slice(0, 300))
+      if ([400, 401, 403].includes(e?.status)) throw new HttpError(502, 'Gemini rejected the request. Check the API key.')
+      // Overload, timeouts and limits apply to one model, so the next one may still answer.
+      if (e?.status === 429) limited = true
     }
-  } catch (e: any) {
-    console.error('Gemini request failed:', e?.status ?? e?.name, String(e?.message).slice(0, 300))
-    if (e?.status === 429) throw new HttpError(429, 'The AI limit is reached. Wait a minute and try again.')
-    if (e?.status === 400 || e?.status === 401 || e?.status === 403) throw new HttpError(502, 'Gemini rejected the request. Check the API key and model name.')
-    throw new HttpError(502, 'The AI did not respond. Try again.')
   }
+  if (limited) throw new HttpError(429, 'The AI limit is reached. Wait a minute and try again.')
+  throw new HttpError(502, 'The AI is busy. Try again in a moment.')
 }
 let generate = gemini
 export const setGenerate = (g: Generate) => { generate = g }
@@ -177,7 +190,7 @@ ${rules(snap)}`
 }
 
 export const drafts = {
-  business_plan: { input: z.object({ idea: z.string().trim().min(5, 'describe the idea in a few words').max(2000), budget: z.string().max(100).optional(), location: z.string().max(100).optional() }), output: planContent, ask: 'Analyse this business idea honestly, then write a practical plan: score it, name real weaknesses, suggest competitor types, a startup budget in the business currency, and a launch roadmap.' },
+  business_plan: { input: z.object({ idea: z.string().trim().min(5, 'describe the idea in a few words').max(2000), budget: z.string().max(100).optional(), location: z.string().max(100).optional() }), output: planContent, ask: 'Analyse this business idea honestly, then write a practical plan. The idea is a new venture, separate from the stored business: score it, name real weaknesses, suggest competitor types, a startup budget in the business currency, and a launch roadmap.' },
   customer_reply: { input: z.object({ customer: z.string().max(200), message: z.string().min(1).max(4000), tone: z.string().max(40).optional() }), output: z.object({ reply: z.string() }), ask: 'Write a ready to send reply to this customer message, in the language of the customer. Do not promise prices, dates or facts that are not in the data; leave a [bracketed] blank instead.' },
   follow_ups: { input: z.object({}), output: z.object({ suggestions: z.array(z.object({ customer_id: z.string(), customer: z.string(), reason: z.string(), message: z.string() })) }), ask: 'Pick up to 5 open customers most worth contacting now. Give the reason from the data and a short message to send.' },
   task_plan: { input: z.object({ project: z.string().max(200), brief: z.string().max(4000).optional(), deadline: z.string().max(20).nullish() }), output: z.object({ tasks: planTasks }), ask: 'Break this project into 5 to 12 concrete tasks with priorities and realistic due dates from today to the deadline. Mark 2 or 3 key checkpoints as milestones.' },
@@ -188,7 +201,9 @@ export const drafts = {
 } as const
 export type Draft = keyof typeof drafts
 
-export async function draft(kind: Draft, snap: unknown, input: unknown) {
+export async function draft(kind: Draft, full: { business: Row }, input: unknown) {
+  // A new idea or a post is not about current invoices and client projects, so those records stay out.
+  const snap = kind === 'business_plan' || kind === 'marketing' ? { business: full.business } : full
   const d = drafts[kind]
   const data = d.input.parse(input)
   const out = await generate({ system: `${d.ask}\nPlain text values, no markdown.\n${rules(snap)}`, prompt: `Request: ${JSON.stringify(data)}`, schema: toSchema(d.output) })
