@@ -4,6 +4,8 @@
 
 One workspace where students, freelancers, founders and small businesses plan, sell, deliver and track money. A central AI Brain reads the stored business records, prepares the work, and saves nothing until the user confirms it.
 
+**Live demo:** https://ventureos-ai-kappa.vercel.app
+
 Built for **CODE STORM 2026**, track *Future of Work & Entrepreneurship*, by Shehzal Ijaz (solo).
 
 ## Modules
